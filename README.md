@@ -30,8 +30,10 @@ A Python and Boto3 learning project for discovering AWS resources and identifyin
   - Unrestricted protocol access exposed to all IPv4 or IPv6 addresses (HIGH)
 - **VPC network visibility**
   - VPCs without an active Flow Log delivering records successfully (MEDIUM)
+- **Subnet network configuration**
+  - Subnets configured to automatically assign public IPv4 addresses at launch (MEDIUM)
 
-Findings include resource identifiers, issue descriptions and severity levels, then flow into the consolidated Guardian report. A public IP is a network-exposure signal, not proof that an instance is reachable: effective reachability also depends on subnet routing, security groups and network ACLs.
+Findings include resource identifiers, issue descriptions and severity levels, then flow into the consolidated Guardian report. A public IP or automatic public-IP assignment is a network-exposure signal, not proof that an instance is reachable: effective reachability also depends on subnet routing, security groups and network ACLs.
 
 ## Architecture
 
@@ -41,7 +43,7 @@ AWS Account
    +-- Boto3 discovery
    |      +-- IAM
    |      +-- EC2 instances / security groups
-   |      +-- VPCs / Flow Logs
+   |      +-- VPCs / Flow Logs / subnets
    |      +-- EBS volumes / snapshots
    |      +-- S3 buckets
    |      +-- RDS DB instances
@@ -123,6 +125,12 @@ EC2 discovery captures the instance metadata `HttpTokens` setting. The Guardian 
 The VPC discovery layer uses paginated `describe_vpcs` and `describe_flow_logs` calls. Each discovered VPC is checked for at least one Flow Log whose status is `ACTIVE` and delivery status is `SUCCESS`. VPCs without a healthy Flow Log are reported as MEDIUM because network traffic visibility may be incomplete.
 
 This check evaluates Flow Log configuration and delivery status only; it does not inspect log contents or create Flow Logs. Unit tests mock EC2 clients and require no live AWS credentials.
+
+## Day 23 — Subnet public IPv4 assignment review
+
+The VPC discovery module uses the paginated `describe_subnets` API to inspect subnet settings. Subnets with `MapPublicIpOnLaunch=true` are reported as MEDIUM because instances launched there may automatically receive a public IPv4 address.
+
+This is a configuration signal, not a definitive internet-reachability verdict. Route tables, security groups and network ACLs still determine effective reachability. The check is read-only and does not change subnet attributes.
 
 ## Roadmap
 
