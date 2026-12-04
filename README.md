@@ -81,8 +81,17 @@ AWS Account
 4. Configure AWS credentials using a secure local profile, environment or attached IAM role. Never put access keys in source code or commit them.
 5. Run the Guardian:
    ```bash
+   # Use the AWS region configured in your Boto3 profile/environment
    python -m src.guardian
+
+   # Override the region and choose a report location
+   python -m src.guardian --region eu-central-1 --output reports/eu-central-1.json
+
+   # The --output-path alias is also supported
+   python -m src.guardian --output-path artifacts/security.json
    ```
+
+The `--region` option applies to regional services such as EC2, EBS, RDS and S3. IAM is a global service; the region does not scope IAM users. If omitted, Boto3's normal region configuration is used. The output directory is created automatically when needed.
 
 ## Tests
 
@@ -132,9 +141,12 @@ The VPC discovery module uses the paginated `describe_subnets` API to inspect su
 
 This is a configuration signal, not a definitive internet-reachability verdict. Route tables, security groups and network ACLs still determine effective reachability. The check is read-only and does not change subnet attributes.
 
+## Day 24 — CLI region and report output options
+
+The command-line interface accepts `--region` to select the AWS region used by regional scanners and `--output` (or `--output-path`) to choose where the JSON report is written. If no region is supplied, Boto3's configured default is used. Missing output directories are created automatically. IAM remains account-global and is not scoped by region.
+
 ## Roadmap
 
-- Add clear CLI options for regions and output paths.
 - Improve structured JSON/HTML reports.
 - Add coverage reporting.
 - Add integration tests in an isolated AWS test account.
