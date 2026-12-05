@@ -15,9 +15,11 @@ from src.security.vpc_scanner import scan_vpc_flow_logs
 from src.security.subnet_scanner import scan_subnets
 from src.reporting.summary import build_report
 from src.reporting.json_report import write_json_report
+from src.reporting.html_report import write_html_report
 
 
 DEFAULT_OUTPUT_PATH = "reports/security_report.json"
+DEFAULT_HTML_OUTPUT_PATH = "reports/security_report.html"
 
 
 def build_parser():
@@ -37,6 +39,13 @@ def build_parser():
         default=DEFAULT_OUTPUT_PATH,
         help=f"Path for the JSON report (default: {DEFAULT_OUTPUT_PATH}).",
     )
+    parser.add_argument(
+        "--html-output",
+        "--html-output-path",
+        dest="html_output_path",
+        default=DEFAULT_HTML_OUTPUT_PATH,
+        help=f"Path for the HTML report (default: {DEFAULT_HTML_OUTPUT_PATH}).",
+    )
     return parser
 
 
@@ -48,7 +57,6 @@ def main(argv=None):
 
     all_findings = []
 
-    # S3 Security Scan
     print("\nScanning S3 buckets...")
     bucket_details = scan_bucket_security(region_name=region_name)
     s3_findings = scan_s3_buckets(bucket_details)
@@ -56,7 +64,6 @@ def main(argv=None):
     print(f"S3 buckets scanned: {len(bucket_details)}")
     print(f"S3 security findings: {len(s3_findings)}")
 
-    # EBS Security Scan
     print("\nScanning EBS volumes and snapshots...")
     ebs_resources = scan_ebs_security(region_name=region_name)
     ebs_findings = scan_ebs_resources(ebs_resources)
@@ -65,7 +72,6 @@ def main(argv=None):
     print(f"EBS snapshots scanned: {len(ebs_resources['Snapshots'])}")
     print(f"EBS security findings: {len(ebs_findings)}")
 
-    # RDS Security Scan
     print("\nScanning RDS DB instances...")
     rds_instances = scan_rds_security(region_name=region_name)
     rds_findings = scan_rds_instances(rds_instances)
@@ -73,7 +79,6 @@ def main(argv=None):
     print(f"RDS instances scanned: {len(rds_instances)}")
     print(f"RDS security findings: {len(rds_findings)}")
 
-    # EC2 Instance Scan
     print("\nScanning EC2 instances...")
     ec2_instances = list_instances(region_name=region_name)
     ec2_instance_findings = scan_ec2_instances(ec2_instances)
@@ -81,13 +86,11 @@ def main(argv=None):
     print(f"EC2 instances scanned: {len(ec2_instances)}")
     print(f"EC2 instance findings: {len(ec2_instance_findings)}")
 
-    # EC2 Instance Metadata Scan
     print("\nChecking EC2 Instance Metadata Service settings...")
     metadata_findings = scan_ec2_metadata_options(ec2_instances)
     all_findings.extend(metadata_findings)
     print(f"IMDSv2 configuration findings: {len(metadata_findings)}")
 
-    # EC2 Security Group Scan
     print("\nScanning EC2 security groups...")
     security_groups = list_security_groups(region_name=region_name)
     security_group_findings = scan_security_groups(security_groups)
@@ -95,7 +98,6 @@ def main(argv=None):
     print(f"Security groups scanned: {len(security_groups)}")
     print(f"Security group findings: {len(security_group_findings)}")
 
-    # VPC Flow Logs Scan
     print("\nChecking VPC Flow Logs coverage...")
     vpc_resources = discover_vpc_flow_logs(region_name=region_name)
     vpc_findings = scan_vpc_flow_logs(vpc_resources)
@@ -103,7 +105,6 @@ def main(argv=None):
     print(f"VPCs scanned: {len(vpc_resources['Vpcs'])}")
     print(f"VPC Flow Logs findings: {len(vpc_findings)}")
 
-    # Subnet public IPv4 assignment scan
     print("\nChecking subnet public IPv4 assignment settings...")
     subnets = list_subnets(region_name=region_name)
     subnet_findings = scan_subnets(subnets)
@@ -128,8 +129,10 @@ def main(argv=None):
     for finding in all_findings:
         print(f"[{finding.severity}] {finding.resource_id}: {finding.issue}")
 
-    output_path = write_json_report(report, args.output_path)
-    print(f"\nJSON report saved to {output_path}")
+    json_path = write_json_report(report, args.output_path)
+    html_path = write_html_report(report, args.html_output_path)
+    print(f"\nJSON report saved to {json_path}")
+    print(f"HTML report saved to {html_path}")
 
 
 if __name__ == "__main__":

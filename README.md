@@ -33,7 +33,7 @@ A Python and Boto3 learning project for discovering AWS resources and identifyin
 - **Subnet network configuration**
   - Subnets configured to automatically assign public IPv4 addresses at launch (MEDIUM)
 
-Findings include resource identifiers, issue descriptions and severity levels, then flow into the consolidated Guardian report. A public IP or automatic public-IP assignment is a network-exposure signal, not proof that an instance is reachable: effective reachability also depends on subnet routing, security groups and network ACLs.
+Findings include resource identifiers, issue descriptions and severity levels, then flow into consolidated JSON and HTML reports. A public IP or automatic public-IP assignment is a network-exposure signal, not proof that an instance is reachable: effective reachability also depends on subnet routing, security groups and network ACLs.
 
 ## Architecture
 
@@ -50,7 +50,7 @@ AWS Account
    |
    +-- Security scanners
    +-- Consolidated findings
-   +-- Summary and JSON reporting
+   +-- Summary and JSON / HTML reporting
 ```
 
 ## Technology
@@ -84,14 +84,26 @@ AWS Account
    # Use the AWS region configured in your Boto3 profile/environment
    python -m src.guardian
 
-   # Override the region and choose a report location
-   python -m src.guardian --region eu-central-1 --output reports/eu-central-1.json
+   # Override region and both report destinations
+   python -m src.guardian --region eu-central-1 \
+     --output reports/eu-central-1.json \
+     --html-output reports/eu-central-1.html
 
-   # The --output-path alias is also supported
-   python -m src.guardian --output-path artifacts/security.json
+   # The output path aliases are also supported
+   python -m src.guardian --output-path artifacts/security.json \
+     --html-output-path artifacts/security.html
    ```
 
-The `--region` option applies to regional services such as EC2, EBS, RDS and S3. IAM is a global service; the region does not scope IAM users. If omitted, Boto3's normal region configuration is used. The output directory is created automatically when needed.
+The `--region` option applies to regional services such as EC2, EBS, RDS and S3. IAM is a global service; the region does not scope IAM users. If omitted, Boto3's normal region configuration is used. Both report directories are created automatically when needed.
+
+## Reports
+
+Every run writes a machine-readable JSON report and a self-contained HTML report by default:
+
+- `reports/security_report.json`
+- `reports/security_report.html`
+
+The HTML report includes total findings, severity counts, resource IDs, issue descriptions and any compliance results included in the report data. It uses no external JavaScript, CSS or CDN dependencies. Open the HTML file in a browser to review the scan output.
 
 ## Tests
 
@@ -143,11 +155,14 @@ This is a configuration signal, not a definitive internet-reachability verdict. 
 
 ## Day 24 — CLI region and report output options
 
-The command-line interface accepts `--region` to select the AWS region used by regional scanners and `--output` (or `--output-path`) to choose where the JSON report is written. If no region is supplied, Boto3's configured default is used. Missing output directories are created automatically. IAM remains account-global and is not scoped by region.
+The command-line interface accepts `--region` to select the AWS region used by regional scanners and `--output` (or `--output-path`) to choose where the JSON report is written. If no region is supplied, Boto3's configured default is used. IAM remains account-global and is not scoped by region.
+
+## Day 25 — HTML security reporting
+
+The Guardian now generates a self-contained HTML report alongside JSON. The report presents total findings, severity counters, resource identifiers, issue descriptions and optional compliance results. Use `--html-output` (or `--html-output-path`) to choose its destination. Dynamic report values are HTML-escaped before rendering.
 
 ## Roadmap
 
-- Improve structured JSON/HTML reports.
 - Add coverage reporting.
 - Add integration tests in an isolated AWS test account.
 - Document the IAM permissions required for each scanner.
