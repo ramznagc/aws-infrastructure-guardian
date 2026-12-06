@@ -1,3 +1,5 @@
+from botocore.exceptions import BotoCoreError, ClientError
+
 from src.aws.session import get_session
 
 
@@ -59,8 +61,15 @@ def get_user_security_details(username, iam_client):
     }
 
 
+def _aws_error_code(error):
+    """Return a stable AWS error code without exposing request details."""
+    if isinstance(error, ClientError):
+        return error.response.get("Error", {}).get("Code", "ClientError")
+    return error.__class__.__name__
+
+
 def scan_iam_users(region_name=None):
-    """Collect security details for every IAM user."""
+    """Collect IAM user details, preserving per-user visibility errors."""
     session = get_session(region_name)
     iam_client = session.client("iam")
 
@@ -68,8 +77,15 @@ def scan_iam_users(region_name=None):
     results = []
 
     for user in users:
-        username = user["UserName"]
-        details = get_user_security_details(username, iam_client)
-        results.append({"username": username, **details})
+        username = user.get("UserName", "Unknown")
+        try:
+            details = get_user_security_details(username, iam_client)
+            results.append({"username": username, **details})
+        except (ClientError, BotoCoreError) as error:
+            # Do not treat inaccessible users as secure or abort other users.
+            results.append({
+                "username": username,
+                "scan_error": _aws_error_code(error),
+            })
 
     return results
