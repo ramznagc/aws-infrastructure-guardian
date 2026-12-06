@@ -96,7 +96,7 @@ AWS Account
 
 The `--region` option applies to regional services such as EC2, EBS, RDS and S3. IAM is a global service; the region does not scope IAM users. If omitted, Boto3's normal region configuration is used. Both report directories are created automatically when needed.
 
-## Reports
+## IAM read permissions\n\nFor the IAM user checks, grant the scanning identity only these read/list actions (for example, in a dedicated policy): `iam:ListUsers`, `iam:ListMFADevices`, `iam:ListAttachedUserPolicies`, `iam:ListUserPolicies`, and `iam:ListAccessKeys`. These permissions inspect user inventory, MFA device presence, attached/inline policy names, and access-key metadata; this scanner does not retrieve policy documents or secret access-key material. IAM is account-global.\n\nIf IAM discovery or a user's detail request returns an AWS API/client error (including access denied or throttling), the report includes an `IAM_SCAN_INCOMPLETE` MEDIUM finding instead of treating missing data as secure. A per-user failure does not stop inspection of other users. Grant the missing read permissions or retry after transient errors.\n\n## Reports
 
 Every run writes a machine-readable JSON report and a self-contained HTML report by default:
 
@@ -170,3 +170,10 @@ The Guardian now generates a self-contained HTML report alongside JSON. The repo
 ## Author
 
 Ramazan Agac · [GitHub](https://github.com/ramznagc)
+
+
+## Day 26 — IAM permissions and error handling
+
+The IAM scanner now records incomplete visibility when account-wide or per-user IAM read calls fail. Per-user failures do not stop the remaining users from being checked. Incomplete scans are emitted as MEDIUM `IAM_SCAN_INCOMPLETE` findings and must not be interpreted as clean results.
+
+The minimum IAM read actions used by the current user checks are `iam:ListUsers`, `iam:ListMFADevices`, `iam:ListAttachedUserPolicies`, `iam:ListUserPolicies`, and `iam:ListAccessKeys`. No IAM permissions are changed by the scanner.
