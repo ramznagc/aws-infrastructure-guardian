@@ -177,3 +177,10 @@ Ramazan Agac · [GitHub](https://github.com/ramznagc)
 The IAM scanner now records incomplete visibility when account-wide or per-user IAM read calls fail. Per-user failures do not stop the remaining users from being checked. Incomplete scans are emitted as MEDIUM `IAM_SCAN_INCOMPLETE` findings and must not be interpreted as clean results.
 
 The minimum IAM read actions used by the current user checks are `iam:ListUsers`, `iam:ListMFADevices`, `iam:ListAttachedUserPolicies`, `iam:ListUserPolicies`, and `iam:ListAccessKeys`. No IAM permissions are changed by the scanner.
+
+
+## Day 27 — Test coverage and regression cases
+
+Expanded the automated test suite with regression coverage for finding validation, severity normalization, consolidated report counts, compliance data, JSON output paths, and HTML escaping. Added scanner edge cases for incomplete S3/EBS/RDS data, secure configurations, unknown snapshot visibility, and the seven-day RDS backup-retention boundary.
+
+The new tests use local temporary directories and mocked or in-memory data. They do not require AWS credentials and do not create or modify AWS resources.
