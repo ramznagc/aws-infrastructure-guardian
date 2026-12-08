@@ -123,14 +123,23 @@ Tests that mock AWS clients help validate scanner logic without requiring live A
 - Review findings before making remediation changes.
 - Run scans against accounts where you have explicit authorization.
 
-## Roadmap
+## Day 26 — IAM permissions and error handling
 
-- Expand S3 and additional AWS service checks with documented rule coverage.
-- Add clear CLI options for regions and output paths.
-- Improve structured JSON/HTML reports.
-- Add CI workflow execution and coverage reporting.
-- Add integration tests in an isolated AWS test account.
-- Document the IAM permissions required for each scanner.
+The IAM scanner now reports incomplete visibility when account-wide or per-user IAM read calls fail. A failure for one user does not stop the remaining users from being checked. Incomplete scans produce a MEDIUM `IAM_SCAN_INCOMPLETE` finding and must not be interpreted as clean results.
+
+The current IAM user checks use these read/list actions: `iam:ListUsers`, `iam:ListMFADevices`, `iam:ListAttachedUserPolicies`, `iam:ListUserPolicies`, and `iam:ListAccessKeys`. The scanner does not modify IAM permissions.
+
+## Day 27 — Test coverage and regression cases
+
+Expanded regression tests cover finding validation, severity normalization, consolidated report counts, compliance data, JSON output paths, and HTML escaping. Scanner edge cases cover incomplete S3/EBS/RDS data, secure configurations, unknown snapshot visibility, and the seven-day RDS backup-retention boundary.
+
+These tests use local temporary directories and mocked or in-memory data. They do not require AWS credentials and do not create or modify AWS resources.
+
+## Day 28 — Safe integration coverage
+
+The integration test layer exercises Guardian orchestration and consolidated reporting with mocked AWS discovery and scanner responses. It verifies how region configuration and findings flow through the report pipeline without contacting AWS or requiring credentials.
+
+Routine CI tests keep cloud access isolated: AWS clients and discovery boundaries are mocked, and report files are written to temporary test directories.
 
 ## Author
 
