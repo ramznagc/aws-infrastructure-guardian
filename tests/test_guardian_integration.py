@@ -61,7 +61,7 @@ def test_guardian_runs_mocked_scanners_and_writes_consolidated_reports(
         discovery("security-group-discovery", [{"GroupId": "sg-a"}]),
     )
     monkeypatch.setattr(
-        guardian, "scan_vpc_flow_logs",
+        guardian, "discover_vpc_flow_logs",
         discovery("vpc-discovery", {"Vpcs": [], "FlowLogs": []}),
     )
     monkeypatch.setattr(
@@ -108,8 +108,11 @@ def test_guardian_runs_mocked_scanners_and_writes_consolidated_reports(
     assert "resource-s3" in html
     assert "resource-iam" in html
 
-    regional_calls = [region_name for _, region_name in calls]
-    assert len(regional_calls) == 16
+    regional_calls = [
+        region_name for name, region_name in calls
+        if name.endswith("-discovery") or name == "iam-scanner"
+    ]
+    assert len(regional_calls) == 8
     assert all(region_name == region for region_name in regional_calls)
 
 
