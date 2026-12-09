@@ -184,3 +184,9 @@ The minimum IAM read actions used by the current user checks are `iam:ListUsers`
 Expanded the automated test suite with regression coverage for finding validation, severity normalization, consolidated report counts, compliance data, JSON output paths, and HTML escaping. Added scanner edge cases for incomplete S3/EBS/RDS data, secure configurations, unknown snapshot visibility, and the seven-day RDS backup-retention boundary.
 
 The new tests use local temporary directories and mocked or in-memory data. They do not require AWS credentials and do not create or modify AWS resources.
+
+## Day 28 — Guardian orchestration integration tests
+
+Added mocked integration tests for the full Guardian command-line workflow. The tests exercise the scanner orchestration, verify that the selected region is passed to regional discovery and IAM scanning, and confirm that findings from the scanners are consolidated into JSON and HTML reports. An empty-inventory scenario verifies that both report formats are still generated with zero findings.
+
+All AWS discovery boundaries are mocked. The tests use temporary local report paths and do not require AWS credentials or create, modify, or delete AWS resources.
