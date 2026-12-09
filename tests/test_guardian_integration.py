@@ -128,7 +128,7 @@ def test_guardian_handles_empty_inventory_and_writes_empty_reports(
     monkeypatch.setattr(guardian, "list_instances", lambda **kwargs: [])
     monkeypatch.setattr(guardian, "list_security_groups", lambda **kwargs: [])
     monkeypatch.setattr(
-        guardian, "scan_vpc_flow_logs",
+        guardian, "discover_vpc_flow_logs",
         lambda **kwargs: {"Vpcs": [], "FlowLogs": []},
     )
     monkeypatch.setattr(guardian, "list_subnets", lambda **kwargs: [])
