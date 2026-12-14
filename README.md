@@ -1,56 +1,55 @@
 # AWS Infrastructure Guardian
 
-A Python and Boto3 learning project for discovering AWS resources and identifying selected infrastructure security risks. The repository contains AWS access modules, security scanners, finding/reporting components, Terraform material, a Dockerfile and automated tests.
+**A Python/Boto3 project for inspecting AWS infrastructure and surfacing selected security misconfigurations.**
 
-> **Project status:** This is an evolving portfolio project. The README describes capabilities present in the repository and commit history; it is not a claim of a certified compliance product or production security service.
+AWS Infrastructure Guardian brings together resource discovery, focused security checks, and structured findings in one scan workflow. I built it to practice cloud security engineering with an emphasis on visibility, explainable results, and safe testing—not to make automatic changes to customer infrastructure.
 
-## Current security checks
+> **Project scope:** This is an evolving portfolio and learning project, not a certified compliance platform or a production-managed security service. The checks below describe the implementation in this repository.
 
-The implementation currently includes work on:
+## What it checks
 
-- **IAM user security**
-  - Users without MFA
-  - High-privilege managed policies such as `AdministratorAccess` and `PowerUserAccess`
-  - Directly attached and inline policies requiring review
-  - Active access keys older than 90 days
-- **EBS security**
-  - Unencrypted EBS volumes
-  - Unencrypted EBS snapshots
-  - Publicly shared snapshots
-  - Snapshot permissions that could not be verified
-- **S3 security**
-  - S3 bucket discovery and security scanning are integrated into the guardian workflow. See `src/security/s3_scanner.py` and its tests for the current rule details.
+| Area | Checks currently represented in the code |
+|---|---|
+| IAM users | Users without MFA, high-privilege managed policies (including `AdministratorAccess` and `PowerUserAccess`), attached and inline policies for review, and active access keys older than 90 days |
+| EBS | Unencrypted volumes and snapshots, publicly shared snapshots, and snapshot permissions that could not be verified |
+| S3 | Bucket discovery and security scanning through the S3 scanner; consult `src/security/s3_scanner.py` and its tests for the precise current rules |
 
-Findings are represented with resource identifiers, issue descriptions and severity levels, then combined by the guardian entry point. The EBS scanner assigns high severity to missing encryption and critical severity to public snapshots; permission checks that cannot be verified are surfaced as medium severity.
+Findings include resource context, a description, and a severity. The EBS checks, for example, classify missing encryption as high severity and public snapshots as critical. An inability to verify snapshot permissions is surfaced as a medium-severity finding rather than being treated as safe.
 
-## Architecture
+## How it is structured
 
 ```text
-AWS Account
+AWS account
    |
-   +-- Boto3 AWS access modules
-   |      +-- IAM discovery
-   |      +-- EBS volume / snapshot discovery
-   |      +-- S3 discovery
+   +--> AWS access / discovery (Boto3)
+   |      +--> IAM users and policies
+   |      +--> EBS volumes and snapshots
+   |      +--> S3 buckets
    |
-   +-- Security scanners
-   |      +-- IAM scanner
-   |      +-- EBS scanner
-   |      +-- S3 scanner
+   +--> Security scanners
+   |      +--> IAM scanner
+   |      +--> EBS scanner
+   |      +--> S3 scanner
    |
-   +-- Security findings
+   +--> Finding model and scan orchestration
    |
-   +-- Summary / JSON reporting
+   +--> Summary and JSON reporting
 ```
+
+The code is organized so AWS API access, security rules, finding models, orchestration, and reporting have separate responsibilities. This makes individual rules easier to test and makes incomplete visibility explicit.
+
+## Engineering practices
+
+- **Read-only assessment:** The documented IAM checks use list/read operations; the scanner does not change IAM permissions.
+- **Least privilege:** Use a dedicated IAM role or profile with only the permissions required for the checks you intend to run.
+- **Honest scan results:** Access-denied or unavailable API responses are represented as incomplete visibility. A failed check is not evidence that a resource is secure.
+- **Automated tests:** Pytest tests use mocks and in-memory data to exercise scanner and reporting behavior without creating or changing AWS resources.
+- **Container and IaC practice:** The repository includes a Dockerfile and Terraform material.
+- **CI:** A GitHub Actions workflow is defined in `.github/workflows/ci.yml`.
 
 ## Technology
 
-- Python
-- Boto3 / Botocore
-- Pytest-style unit tests with mocks
-- Docker
-- Terraform material in the `terraform/` directory
-- GitHub repository and source control
+Python · Boto3 · Botocore · Pytest · Docker · Terraform · GitHub Actions
 
 ## Repository layout
 
@@ -63,84 +62,56 @@ AWS Account
 │   └── guardian.py   # Scan orchestration
 ├── tests/            # Automated tests
 ├── terraform/        # Infrastructure-as-Code material
+├── .github/
+│   └── workflows/
+│       └── ci.yml
 ├── Dockerfile
 └── requirements.txt
 ```
 
-The source tree and tests show the current implementation. The CI workflow is available in `.github/workflows/ci.yml`.
-
 ## Run locally
 
-1. Clone the repository:
+```bash
+git clone https://github.com/ramznagc/aws-infrastructure-guardian.git
+cd aws-infrastructure-guardian
 
-   ```bash
-   git clone https://github.com/ramznagc/aws-infrastructure-guardian.git
-   cd aws-infrastructure-guardian
-   ```
+python -m venv .venv
+source .venv/bin/activate
+# Windows PowerShell: .venv\\Scripts\\Activate.ps1
 
-2. Create and activate a virtual environment:
+pip install -r requirements.txt
+python -m src.guardian
+```
 
-   ```bash
-   python -m venv .venv
-   source .venv/bin/activate
-   ```
+Configure AWS credentials through a secure AWS CLI profile, environment, or attached IAM role before running a scan. Never add access keys, secret values, local environment files, or Terraform state to the repository.
 
-   On Windows PowerShell:
-
-   ```powershell
-   .venv\Scripts\Activate.ps1
-   ```
-
-3. Install the dependencies:
-
-   ```bash
-   pip install -r requirements.txt
-   ```
-
-4. Configure AWS credentials using a secure local profile, environment or an attached IAM role. Do not put access keys in source code or commit them.
-
-5. Run the guardian entry point from the repository root:
-
-   \`\`\`bash
-   python -m src.guardian
-   \`\`\`
-
-## Tests
-
-The repository includes mocked tests for AWS API behavior and security rule evaluation. Run the test suite with:
+Run the automated tests:
 
 ```bash
 pytest
 ```
 
-Tests that mock AWS clients help validate scanner logic without requiring live AWS resources. They do not replace integration tests against a dedicated test account.
+The mocked test suite validates scanner logic and reporting without requiring live AWS resources. It is not a substitute for controlled integration testing in a dedicated AWS test account.
 
-## Security principles
+## Current implementation notes
 
-- Prefer IAM roles and least-privilege permissions.
-- Do not commit AWS access keys, secret values, local environment files or Terraform state.
-- Treat access-denied responses as incomplete visibility, not proof that a resource is safe.
-- Review findings before making remediation changes.
-- Run scans against accounts where you have explicit authorization.
+- IAM scan failures are surfaced as a medium-severity `IAM_SCAN_INCOMPLETE` finding. A failure for one user does not prevent the scanner from continuing with other users.
+- Current IAM read/list calls include `iam:ListUsers`, `iam:ListMFADevices`, `iam:ListAttachedUserPolicies`, `iam:ListUserPolicies`, and `iam:ListAccessKeys`.
+- Regression tests cover finding validation, severity normalization, consolidated report counts, compliance data, JSON output paths, HTML escaping, and scanner edge cases.
+- The integration test layer exercises Guardian orchestration and consolidated reporting with mocked AWS discovery. Routine CI tests do not need AWS credentials and do not create or modify cloud resources.
 
-## Day 26 — IAM permissions and error handling
+## Safe usage
 
-The IAM scanner now reports incomplete visibility when account-wide or per-user IAM read calls fail. A failure for one user does not stop the remaining users from being checked. Incomplete scans produce a MEDIUM `IAM_SCAN_INCOMPLETE` finding and must not be interpreted as clean results.
+1. Run scans only in AWS accounts where you have explicit authorization.
+2. Prefer IAM roles and least-privilege policies over long-lived access keys.
+3. Treat denied API calls and unknown resource states as incomplete coverage.
+4. Review findings in context before taking remediation action.
+5. Keep credentials, secrets, and Terraform state out of Git.
 
-The current IAM user checks use these read/list actions: `iam:ListUsers`, `iam:ListMFADevices`, `iam:ListAttachedUserPolicies`, `iam:ListUserPolicies`, and `iam:ListAccessKeys`. The scanner does not modify IAM permissions.
+## Why I built it
 
-## Day 27 — Test coverage and regression cases
+I wanted a hands-on way to connect Python development with practical AWS security concepts. The project has helped me work through AWS resource discovery, IAM and storage controls, error handling, test design, and the difference between a genuinely clean result and a scan that simply could not see everything.
 
-Expanded regression tests cover finding validation, severity normalization, consolidated report counts, compliance data, JSON output paths, and HTML escaping. Scanner edge cases cover incomplete S3/EBS/RDS data, secure configurations, unknown snapshot visibility, and the seven-day RDS backup-retention boundary.
+---
 
-These tests use local temporary directories and mocked or in-memory data. They do not require AWS credentials and do not create or modify AWS resources.
-
-## Day 28 — Safe integration coverage
-
-The integration test layer exercises Guardian orchestration and consolidated reporting with mocked AWS discovery and scanner responses. It verifies how region configuration and findings flow through the report pipeline without contacting AWS or requiring credentials.
-
-Routine CI tests keep cloud access isolated: AWS clients and discovery boundaries are mocked, and report files are written to temporary test directories.
-
-## Author
-
-Ramazan Agac · [GitHub](https://github.com/ramznagc)
+**Author:** [Ramzn Agac](https://github.com/ramznagc)
