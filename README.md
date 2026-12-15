@@ -190,3 +190,32 @@ The new tests use local temporary directories and mocked or in-memory data. They
 Added mocked integration tests for the full Guardian command-line workflow. The tests exercise the scanner orchestration, verify that the selected region is passed to regional discovery and IAM scanning, and confirm that findings from the scanners are consolidated into JSON and HTML reports. An empty-inventory scenario verifies that both report formats are still generated with zero findings.
 
 All AWS discovery boundaries are mocked. The tests use temporary local report paths and do not require AWS credentials or create, modify, or delete AWS resources.
+
+## Day 29 — Docker runtime and packaging
+
+The Docker image now installs only the runtime dependency set from `requirements-runtime.txt`, runs the Guardian as an unprivileged `guardian` user, and starts it through the package entry point (`python -m src.guardian`). The `.dockerignore` file keeps tests, Terraform working files, reports, local environments, AWS credential directories, and common secret/key files out of the build context.
+
+Build the image from the repository root:
+
+```bash
+docker build -t aws-infrastructure-guardian:local .
+```
+
+On Linux or macOS, run a scan using your existing local AWS profile without copying credentials into the image:
+
+```bash
+mkdir -p reports
+docker run --rm \
+  --user "$(id -u):$(id -g)" \
+  -e HOME=/home/guardian \
+  -e AWS_PROFILE=default \
+  -e AWS_REGION=eu-central-1 \
+  -v "$HOME/.aws:/home/guardian/.aws:ro" \
+  -v "$PWD/reports:/app/reports" \
+  aws-infrastructure-guardian:local \
+  --region eu-central-1
+```
+
+Replace `default` with the profile you have configured. The AWS configuration directory is mounted read-only and remains on the host; the reports directory is mounted for output. Ensure the host reports directory is writable by the UID/GID passed to Docker. The container performs the same read-only inventory checks as the local CLI; it does not provision or remediate AWS resources.
+
+The Docker build does not include test tooling. Run the full test suite on the host with `python -m pytest`; the CI workflow separately builds the Docker image.
