@@ -1,0 +1,27 @@
+# Version control and local development
+.git
+.github
+.venv
+venv
+__pycache__
+.pytest_cache
+.mypy_cache
+.ruff_cache
+*.py[cod]
+
+# Tests and infrastructure tooling are not needed in the runtime image
+tests/
+terraform/
+
+# Reports and local output
+reports/
+*.log
+
+# Credentials, secrets and local configuration
+.aws/
+**/.aws/
+.env
+.env.*
+*.pem
+*.key
+*tfstate*
