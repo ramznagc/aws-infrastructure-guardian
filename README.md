@@ -96,7 +96,13 @@ AWS Account
 
 The `--region` option applies to regional services such as EC2, EBS, RDS and S3. IAM is a global service; the region does not scope IAM users. If omitted, Boto3's normal region configuration is used. Both report directories are created automatically when needed.
 
-## IAM read permissions\n\nFor the IAM user checks, grant the scanning identity only these read/list actions (for example, in a dedicated policy): `iam:ListUsers`, `iam:ListMFADevices`, `iam:ListAttachedUserPolicies`, `iam:ListUserPolicies`, and `iam:ListAccessKeys`. These permissions inspect user inventory, MFA device presence, attached/inline policy names, and access-key metadata; this scanner does not retrieve policy documents or secret access-key material. IAM is account-global.\n\nIf IAM discovery or a user's detail request returns an AWS API/client error (including access denied or throttling), the report includes an `IAM_SCAN_INCOMPLETE` MEDIUM finding instead of treating missing data as secure. A per-user failure does not stop inspection of other users. Grant the missing read permissions or retry after transient errors.\n\n## Reports
+## IAM read permissions
+
+For the IAM user checks, grant the scanning identity only these read/list actions (for example, in a dedicated policy): `iam:ListUsers`, `iam:ListMFADevices`, `iam:ListAttachedUserPolicies`, `iam:ListUserPolicies`, and `iam:ListAccessKeys`. These permissions inspect user inventory, MFA device presence, attached/inline policy names, and access-key metadata; this scanner does not retrieve policy documents or secret access-key material. IAM is account-global.
+
+If IAM discovery or a user's detail request returns an AWS API/client error (including access denied or throttling), the report includes an `IAM_SCAN_INCOMPLETE` MEDIUM finding instead of treating missing data as secure. A per-user failure does not stop inspection of other users. Grant the missing read permissions or retry after transient errors.
+
+## Reports
 
 Every run writes a machine-readable JSON report and a self-contained HTML report by default:
 
@@ -161,11 +167,9 @@ The command-line interface accepts `--region` to select the AWS region used by r
 
 The Guardian now generates a self-contained HTML report alongside JSON. The report presents total findings, severity counters, resource identifiers, issue descriptions and optional compliance results. Use `--html-output` (or `--html-output-path`) to choose its destination. Dynamic report values are HTML-escaped before rendering.
 
-## Roadmap
+## Release readiness
 
-- Add coverage reporting.
-- Add integration tests in an isolated AWS test account.
-- Document the IAM permissions required for each scanner.
+The project is prepared as a portfolio and learning tool. Before using it against an AWS account, review the scanner scope, grant only the documented read/list permissions, and confirm the account and region are authorized for inspection. Findings are configuration signals for human review, not automatic remediation instructions or a certification of compliance.
 
 ## Author
 
@@ -219,3 +223,21 @@ docker run --rm \
 Replace `default` with the profile you have configured. The AWS configuration directory is mounted read-only and remains on the host; the reports directory is mounted for output. Ensure the host reports directory is writable by the UID/GID passed to Docker. The container performs the same read-only inventory checks as the local CLI; it does not provision or remediate AWS resources.
 
 The Docker build does not include test tooling. Run the full test suite on the host with `python -m pytest`; the CI workflow separately builds the Docker image.
+
+## Day 30 — Final validation and v1.0 readiness
+
+Completed the first 30-day implementation cycle with scanner coverage for IAM, S3, EBS, RDS, EC2, security groups, VPC Flow Logs and subnet public-IP assignment; consolidated JSON and HTML reporting; CLI region/output options; mocked scanner and orchestration regression tests; and a hardened Docker runtime.
+
+The Day 30 review also corrected the Docker packaging regression assertion so it matches the non-root ownership-aware source copy in the Dockerfile. The project is considered a v1.0 portfolio milestone, not a claim of production certification. Review the open pull requests and their CI checks, merge the stacked changes in dependency order, and run the complete CI workflow on the resulting main branch before creating a release tag.
+
+Final verification commands:
+
+```bash
+python -m pip install -r requirements.txt
+python -m pytest -v
+docker build -t aws-infrastructure-guardian:local .
+terraform -chdir=terraform init -backend=false
+terraform -chdir=terraform validate
+```
+
+These commands validate local tests, image construction and Terraform configuration. Running the scanner against AWS is a separate, explicitly authorized read-only operation; no live AWS scan is required for CI.
