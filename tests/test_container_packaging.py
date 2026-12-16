@@ -11,7 +11,7 @@ def test_docker_image_uses_runtime_dependencies_and_module_entrypoint():
     assert "requirements-runtime.txt" in dockerfile
     assert 'CMD ["python", "-m", "src.guardian"]' in dockerfile
     assert "USER guardian" in dockerfile
-    assert "COPY src/ ./src/" in dockerfile
+    assert "COPY --chown=guardian:guardian src/ ./src/" in dockerfile
     assert "COPY . ." not in dockerfile
 
 
