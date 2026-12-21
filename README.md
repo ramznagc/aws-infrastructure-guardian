@@ -114,4 +114,4 @@ I wanted a hands-on way to connect Python development with practical AWS securit
 
 ---
 
-**Author:** [Ramzn Agac](https://github.com/ramznagc)
+**Author:** [Ramazan Agac](https://github.com/ramznagc)
