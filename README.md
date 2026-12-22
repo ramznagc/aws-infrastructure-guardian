@@ -241,3 +241,16 @@ terraform -chdir=terraform validate
 ```
 
 These commands validate local tests, image construction and Terraform configuration. Running the scanner against AWS is a separate, explicitly authorized read-only operation; no live AWS scan is required for CI.
+
+
+## Day 31 — CI-friendly severity threshold
+
+The CLI accepts optional `--fail-on-severity` (`CRITICAL`, `HIGH`, `MEDIUM`, or `LOW`). When any finding meets or exceeds the selected threshold, the scan still writes both JSON and HTML reports, then exits with status `1`; otherwise it exits with status `0`. Severity ranking is `LOW < MEDIUM < HIGH < CRITICAL`. Without the option, the CLI preserves its normal successful exit status regardless of findings.
+
+Example for a pipeline that should fail on HIGH or CRITICAL findings:
+
+```bash
+python -m src.guardian --region eu-central-1 --fail-on-severity HIGH
+```
+
+This supports CI gating while retaining reports for investigation. The behavior is covered by local unit tests and does not require AWS credentials.
