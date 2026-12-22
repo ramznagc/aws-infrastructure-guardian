@@ -1,4 +1,5 @@
 import argparse
+import sys
 
 from src.aws.s3 import scan_bucket_security
 from src.aws.ebs import scan_ebs_security
@@ -40,6 +41,11 @@ def build_parser():
         help=f"Path for the JSON report (default: {DEFAULT_OUTPUT_PATH}).",
     )
     parser.add_argument(
+        "--fail-on-severity",
+        choices=("CRITICAL", "HIGH", "MEDIUM", "LOW"),
+        help="Exit with status 1 if any finding meets this severity or higher.",
+    )
+    parser.add_argument(
         "--html-output",
         "--html-output-path",
         dest="html_output_path",
@@ -47,6 +53,18 @@ def build_parser():
         help=f"Path for the HTML report (default: {DEFAULT_HTML_OUTPUT_PATH}).",
     )
     return parser
+
+
+SEVERITY_ORDER = {"LOW": 1, "MEDIUM": 2, "HIGH": 3, "CRITICAL": 4}
+
+
+def has_finding_at_or_above(findings, threshold):
+    """Return whether any finding meets the requested severity threshold."""
+    threshold_rank = SEVERITY_ORDER[threshold]
+    return any(
+        SEVERITY_ORDER.get(str(finding.severity).upper(), 0) >= threshold_rank
+        for finding in findings
+    )
 
 
 def main(argv=None):
@@ -134,6 +152,13 @@ def main(argv=None):
     print(f"\nJSON report saved to {json_path}")
     print(f"HTML report saved to {html_path}")
 
+    if args.fail_on_severity and has_finding_at_or_above(
+        all_findings, args.fail_on_severity
+    ):
+        print(f"\nFailing scan: findings at or above {args.fail_on_severity}.")
+        return 1
+    return 0
+
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
