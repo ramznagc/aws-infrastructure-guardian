@@ -254,3 +254,19 @@ python -m src.guardian --region eu-central-1 --fail-on-severity HIGH
 ```
 
 This supports CI gating while retaining reports for investigation. The behavior is covered by local unit tests and does not require AWS credentials.
+
+
+## Day 32 — CSV security report export
+
+The Guardian now emits a third consolidated report format: CSV, suitable for spreadsheet review and downstream CI processing. By default it is written to `reports/security_report.csv`; override the destination with `--csv-output`. Each row contains `resource_id`, `issue`, `severity`, and `description`. The CSV contains the findings only (including a header row for an empty scan); JSON and HTML output remain available.
+
+Example:
+
+```bash
+python -m src.guardian --region eu-central-1 \
+  --output reports/security.json \
+  --html-output reports/security.html \
+  --csv-output reports/security.csv
+```
+
+Tests use local temporary files and do not require AWS credentials.

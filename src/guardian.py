@@ -17,10 +17,12 @@ from src.security.subnet_scanner import scan_subnets
 from src.reporting.summary import build_report
 from src.reporting.json_report import write_json_report
 from src.reporting.html_report import write_html_report
+from src.reporting.csv_report import write_csv_report
 
 
 DEFAULT_OUTPUT_PATH = "reports/security_report.json"
 DEFAULT_HTML_OUTPUT_PATH = "reports/security_report.html"
+DEFAULT_CSV_OUTPUT_PATH = "reports/security_report.csv"
 
 
 def build_parser():
@@ -39,6 +41,11 @@ def build_parser():
         dest="output_path",
         default=DEFAULT_OUTPUT_PATH,
         help=f"Path for the JSON report (default: {DEFAULT_OUTPUT_PATH}).",
+    )
+    parser.add_argument(
+        "--csv-output",
+        default=DEFAULT_CSV_OUTPUT_PATH,
+        help=f"Path for the CSV report (default: {DEFAULT_CSV_OUTPUT_PATH}).",
     )
     parser.add_argument(
         "--fail-on-severity",
@@ -149,8 +156,10 @@ def main(argv=None):
 
     json_path = write_json_report(report, args.output_path)
     html_path = write_html_report(report, args.html_output_path)
+    csv_path = write_csv_report(report, args.csv_output)
     print(f"\nJSON report saved to {json_path}")
     print(f"HTML report saved to {html_path}")
+    print(f"CSV report saved to {csv_path}")
 
     if args.fail_on_severity and has_finding_at_or_above(
         all_findings, args.fail_on_severity
