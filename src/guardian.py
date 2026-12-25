@@ -1,5 +1,6 @@
 import argparse
 import sys
+from datetime import datetime, timezone
 
 from src.aws.s3 import scan_bucket_security
 from src.aws.ebs import scan_ebs_security
@@ -144,6 +145,11 @@ def main(argv=None):
     print(f"IAM security findings: {len(iam_findings)}")
 
     report = build_report(all_findings)
+    report["scan_metadata"] = {
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "region": region_name or "boto3-default",
+        "scanner": "AWS Infrastructure Guardian",
+    }
     print("\nSecurity Scan Summary")
     print("---------------------")
     print(f"Total findings: {report['total_findings']}")
