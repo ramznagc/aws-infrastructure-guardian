@@ -1,4 +1,5 @@
 import json
+from datetime import datetime
 
 from src import guardian
 from src.security.finding import SecurityFinding
@@ -89,11 +90,13 @@ def test_guardian_runs_mocked_scanners_and_writes_consolidated_reports(
 
     json_path = tmp_path / "nested" / "security.json"
     html_path = tmp_path / "nested" / "security.html"
+    csv_path = tmp_path / "nested" / "security.csv"
 
     guardian.main([
         "--region", region,
         "--output", str(json_path),
         "--html-output", str(html_path),
+        "--csv-output", str(csv_path),
     ])
 
     report = json.loads(json_path.read_text(encoding="utf-8"))
@@ -102,6 +105,11 @@ def test_guardian_runs_mocked_scanners_and_writes_consolidated_reports(
         item["resource_id"] for item in report["findings"]
     } == {f"resource-{source}" for source in finding_sources}
     assert report["severity_counts"]["HIGH"] == len(finding_sources)
+    metadata = report["scan_metadata"]
+    assert metadata["region"] == region
+    assert metadata["scanner"] == "AWS Infrastructure Guardian"
+    datetime.fromisoformat(metadata["generated_at"])
+    assert csv_path.exists()
 
     html = html_path.read_text(encoding="utf-8")
     assert "AWS Infrastructure Guardian" in html
@@ -147,15 +155,19 @@ def test_guardian_handles_empty_inventory_and_writes_empty_reports(
 
     json_path = tmp_path / "empty.json"
     html_path = tmp_path / "empty.html"
+    csv_path = tmp_path / "empty.csv"
 
     guardian.main([
         "--output-path", str(json_path),
         "--html-output-path", str(html_path),
+        "--csv-output", str(csv_path),
     ])
 
     report = json.loads(json_path.read_text(encoding="utf-8"))
     assert report["total_findings"] == 0
     assert report["findings"] == []
+    assert report["scan_metadata"]["region"] == "boto3-default"
+    assert csv_path.exists()
     assert "No security findings were reported." in html_path.read_text(
         encoding="utf-8"
     )
