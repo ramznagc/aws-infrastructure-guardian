@@ -19,6 +19,7 @@ from src.reporting.summary import build_report
 from src.reporting.json_report import write_json_report
 from src.reporting.html_report import write_html_report
 from src.reporting.csv_report import write_csv_report
+from src.reporting.validation import validate_report
 
 
 DEFAULT_OUTPUT_PATH = "reports/security_report.json"
@@ -150,6 +151,7 @@ def main(argv=None):
         "region": region_name or "boto3-default",
         "scanner": "AWS Infrastructure Guardian",
     }
+    validate_report(report)
     print("\nSecurity Scan Summary")
     print("---------------------")
     print(f"Total findings: {report['total_findings']}")

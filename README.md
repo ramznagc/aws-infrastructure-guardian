@@ -277,3 +277,8 @@ Tests use local temporary files and do not require AWS credentials.
 Each consolidated report now includes a `scan_metadata` object with a UTC ISO-8601 `generated_at` timestamp, the selected `region` (or `boto3-default` when omitted), and the scanner name. The metadata is included consistently in JSON, HTML, and CSV workflows' shared report data; CSV remains a findings-row export. This helps identify when and where a report was produced when reviewing or archiving scan artifacts.
 
 Mocked Guardian integration tests verify explicit and default region metadata and timestamp parseability. No AWS credentials or live scans are required.
+
+
+## Day 34 — Consolidated report schema validation
+
+Before report artifacts are written, the Guardian validates the consolidated report structure: required top-level fields, finding fields, supported severity values, total and severity counters, and scan metadata including an ISO-8601 timestamp. Invalid or inconsistent report data raises a clear `ValueError` rather than producing malformed JSON, HTML or CSV artifacts. Unit tests cover valid reports and common schema inconsistencies; they use local data and do not require AWS credentials or live scans.
