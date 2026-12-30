@@ -146,6 +146,7 @@ def main(argv=None):
     print(f"IAM security findings: {len(iam_findings)}")
 
     report = build_report(all_findings)
+    report["schema_version"] = "1.0"
     report["scan_metadata"] = {
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "region": region_name or "boto3-default",
