@@ -5,6 +5,7 @@ from src.reporting.validation import validate_report
 
 def valid_report():
     return {
+        "schema_version": "1.0",
         "total_findings": 1,
         "severity_counts": {"CRITICAL": 0, "HIGH": 1, "MEDIUM": 0, "LOW": 0},
         "findings": [{"resource_id": "i-123", "issue": "REVIEW", "severity": "HIGH", "description": "Review resource"}],
@@ -18,6 +19,8 @@ def test_validate_report_accepts_consistent_report():
 
 
 @pytest.mark.parametrize("mutation, message", [
+    (lambda report: report.update(schema_version="2.0"), "Unsupported report schema_version"),
+    (lambda report: report.pop("schema_version"), "schema_version"),
     (lambda report: report.update(total_findings=2), "total_findings"),
     (lambda report: report["severity_counts"].update(HIGH=0), "severity count"),
     (lambda report: report["findings"][0].update(severity="UNKNOWN"), "unsupported severity"),
