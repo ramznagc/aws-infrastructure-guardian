@@ -282,3 +282,8 @@ Mocked Guardian integration tests verify explicit and default region metadata an
 ## Day 34 — Consolidated report schema validation
 
 Before report artifacts are written, the Guardian validates the consolidated report structure: required top-level fields, finding fields, supported severity values, total and severity counters, and scan metadata including an ISO-8601 timestamp. Invalid or inconsistent report data raises a clear `ValueError` rather than producing malformed JSON, HTML or CSV artifacts. Unit tests cover valid reports and common schema inconsistencies; they use local data and do not require AWS credentials or live scans.
+
+
+## Day 35 — Report schema versioning
+
+Consolidated JSON report data now includes a `schema_version` field (`1.0`). The report validator requires this field and rejects unsupported versions with a clear error, making the report structure explicit for downstream consumers and future compatibility changes. Tests cover accepted version `1.0`, missing version, and unsupported version values. Test cases use local data and do not require AWS credentials or live scans.
