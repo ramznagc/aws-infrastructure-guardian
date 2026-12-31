@@ -15,9 +15,12 @@ def validate_report(report):
     if not isinstance(report, dict):
         raise ValueError("Report must be a dictionary.")
 
-    missing = {"total_findings", "severity_counts", "findings", "compliance_results", "scan_metadata"} - report.keys()
+    missing = {"schema_version", "total_findings", "severity_counts", "findings", "compliance_results", "scan_metadata"} - report.keys()
     if missing:
         raise ValueError(f"Report is missing required fields: {', '.join(sorted(missing))}.")
+
+    if report["schema_version"] != "1.0":
+        raise ValueError(f"Unsupported report schema_version: {report['schema_version']}.")
 
     findings = report["findings"]
     counts = report["severity_counts"]
