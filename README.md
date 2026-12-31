@@ -33,7 +33,21 @@ A Python and Boto3 learning project for discovering AWS resources and identifyin
 - **Subnet network configuration**
   - Subnets configured to automatically assign public IPv4 addresses at launch (MEDIUM)
 
-Findings include resource identifiers, issue descriptions and severity levels, then flow into consolidated JSON and HTML reports. A public IP or automatic public-IP assignment is a network-exposure signal, not proof that an instance is reachable: effective reachability also depends on subnet routing, security groups and network ACLs.
+Findings include resource identifiers, issue descriptions and severity levels, then flow into consolidated JSON, HTML and CSV reports. A public IP or automatic public-IP assignment is a network-exposure signal, not proof that an instance is reachable: effective reachability also depends on subnet routing, security groups and network ACLs.
+
+## Reporting capabilities
+
+The Guardian produces three report formats from consolidated scan data:
+
+| Format | Default path | Purpose |
+| --- | --- | --- |
+| JSON | `reports/security_report.json` | Structured report for tools and downstream consumers |
+| HTML | `reports/security_report.html` | Self-contained browser-readable summary |
+| CSV | `reports/security_report.csv` | Findings export for spreadsheet review and pipelines |
+
+The consolidated report includes scan metadata (UTC generation timestamp, selected region and scanner name), finding totals and severity counts. JSON reports carry `schema_version: "1.0"`; report data is validated before artifacts are written, and unsupported schema versions are rejected. CSV rows contain `resource_id`, `issue`, `severity` and `description`.
+
+The CLI can also enforce a severity threshold with `--fail-on-severity`. If a finding meets or exceeds the selected level, report files are still written and the process exits with status `1`. Supported values are `CRITICAL`, `HIGH`, `MEDIUM` and `LOW`.
 
 ## Architecture
 
@@ -50,7 +64,7 @@ AWS Account
    |
    +-- Security scanners
    +-- Consolidated findings
-   +-- Summary and JSON / HTML reporting
+   +-- Validated JSON / HTML / CSV reporting
 ```
 
 ## Technology
@@ -84,17 +98,17 @@ AWS Account
    # Use the AWS region configured in your Boto3 profile/environment
    python -m src.guardian
 
-   # Override region and both report destinations
+   # Override region and report destinations
    python -m src.guardian --region eu-central-1 \
      --output reports/eu-central-1.json \
-     --html-output reports/eu-central-1.html
+     --html-output reports/eu-central-1.html \
+     --csv-output reports/eu-central-1.csv
 
-   # The output path aliases are also supported
-   python -m src.guardian --output-path artifacts/security.json \
-     --html-output-path artifacts/security.html
+   # Fail the process for HIGH or CRITICAL findings, while retaining reports
+   python -m src.guardian --region eu-central-1 --fail-on-severity HIGH
    ```
 
-The `--region` option applies to regional services such as EC2, EBS, RDS and S3. IAM is a global service; the region does not scope IAM users. If omitted, Boto3's normal region configuration is used. Both report directories are created automatically when needed.
+The `--region` option applies to regional services such as EC2, EBS, RDS and S3. IAM is a global service; the region does not scope IAM users. If omitted, Boto3's normal region configuration is used. Report directories are created automatically when needed.
 
 ## IAM read permissions
 
@@ -104,12 +118,15 @@ If IAM discovery or a user's detail request returns an AWS API/client error (inc
 
 ## Reports
 
-Every run writes a machine-readable JSON report and a self-contained HTML report by default:
+Every run writes JSON, HTML and CSV report artifacts by default:
 
 - `reports/security_report.json`
 - `reports/security_report.html`
+- `reports/security_report.csv`
 
-The HTML report includes total findings, severity counts, resource IDs, issue descriptions and any compliance results included in the report data. It uses no external JavaScript, CSS or CDN dependencies. Open the HTML file in a browser to review the scan output.
+The HTML report is self-contained and includes total findings, severity counts, resource IDs, issue descriptions and any compliance results included in the report data. It uses no external JavaScript, CSS or CDN dependencies. Open the HTML file in a browser to review the scan output.
+
+The consolidated report data is validated before writing. JSON includes schema version `1.0` and scan metadata; the CSV is a findings-row export with a header even when there are no findings. Use `--output`, `--html-output` and `--csv-output` to choose output destinations.
 
 ## Tests
 
@@ -129,75 +146,43 @@ AWS API calls in unit tests are mocked. The scanner is read-only: it discovers c
 - Review findings before making remediation changes.
 - Run scans only against accounts where you have explicit authorization.
 
-## Day 18 — RDS security scanner
+## Implementation milestones
 
+### Day 18 — RDS security scanner
 The RDS discovery layer uses the `describe_db_instances` paginator. Checks cover public accessibility (CRITICAL), disabled storage encryption (HIGH), backup retention below 7 days (MEDIUM), and disabled deletion protection (MEDIUM).
 
-## Day 19 — EC2 security-group scanner integration
-
+### Day 19 — EC2 security-group scanner integration
 The EC2 discovery layer retrieves security groups with the `describe_security_groups` paginator. The Guardian reports SSH exposed to `0.0.0.0/0` or `::/0`, and unrestricted protocol rules exposed to those ranges (HIGH).
 
-## Day 20 — EC2 instance security scanner integration
+### Day 20 — EC2 instance security scanner integration
+EC2 instance discovery uses the `describe_instances` paginator to collect instances across all response pages. The Guardian flags instances with a public IPv4 address (MEDIUM). A public IP alone does not establish that an instance is reachable from the internet; subnet routes, security-group rules and network ACLs also determine effective reachability.
 
-EC2 instance discovery uses the `describe_instances` paginator to collect instances across all response pages. The Guardian flags instances with a public IPv4 address (MEDIUM).
-
-A public IP alone does not establish that an instance is reachable from the internet; subnet routes, security-group rules and network ACLs also determine effective reachability. This check is an inventory signal for review, not a definitive exposure verdict.
-
-## Day 21 — EC2 Instance Metadata Service security
-
+### Day 21 — EC2 Instance Metadata Service security
 EC2 discovery captures the instance metadata `HttpTokens` setting. The Guardian reports instances where the value is `optional`, meaning IMDSv1 is permitted and IMDSv2 is not enforced (HIGH). Instances configured with `required` are not flagged. Missing metadata settings are treated as unknown rather than assumed vulnerable.
 
-## Day 22 — VPC Flow Logs coverage
+### Day 22 — VPC Flow Logs coverage
+The VPC discovery layer uses paginated `describe_vpcs` and `describe_flow_logs` calls. Each discovered VPC is checked for at least one Flow Log whose status is `ACTIVE` and delivery status is `SUCCESS`. VPCs without a healthy Flow Log are reported as MEDIUM because network traffic visibility may be incomplete. This check does not inspect log contents or create Flow Logs.
 
-The VPC discovery layer uses paginated `describe_vpcs` and `describe_flow_logs` calls. Each discovered VPC is checked for at least one Flow Log whose status is `ACTIVE` and delivery status is `SUCCESS`. VPCs without a healthy Flow Log are reported as MEDIUM because network traffic visibility may be incomplete.
+### Day 23 — Subnet public IPv4 assignment review
+The VPC discovery module uses the paginated `describe_subnets` API to inspect subnet settings. Subnets with `MapPublicIpOnLaunch=true` are reported as MEDIUM because instances launched there may automatically receive a public IPv4 address. This is a configuration signal, not a definitive internet-reachability verdict.
 
-This check evaluates Flow Log configuration and delivery status only; it does not inspect log contents or create Flow Logs. Unit tests mock EC2 clients and require no live AWS credentials.
-
-## Day 23 — Subnet public IPv4 assignment review
-
-The VPC discovery module uses the paginated `describe_subnets` API to inspect subnet settings. Subnets with `MapPublicIpOnLaunch=true` are reported as MEDIUM because instances launched there may automatically receive a public IPv4 address.
-
-This is a configuration signal, not a definitive internet-reachability verdict. Route tables, security groups and network ACLs still determine effective reachability. The check is read-only and does not change subnet attributes.
-
-## Day 24 — CLI region and report output options
-
+### Day 24 — CLI region and report output options
 The command-line interface accepts `--region` to select the AWS region used by regional scanners and `--output` (or `--output-path`) to choose where the JSON report is written. If no region is supplied, Boto3's configured default is used. IAM remains account-global and is not scoped by region.
 
-## Day 25 — HTML security reporting
+### Day 25 — HTML security reporting
+The Guardian generates a self-contained HTML report alongside JSON. The report presents total findings, severity counters, resource identifiers, issue descriptions and optional compliance results. Use `--html-output` (or `--html-output-path`) to choose its destination. Dynamic report values are HTML-escaped before rendering.
 
-The Guardian now generates a self-contained HTML report alongside JSON. The report presents total findings, severity counters, resource identifiers, issue descriptions and optional compliance results. Use `--html-output` (or `--html-output-path`) to choose its destination. Dynamic report values are HTML-escaped before rendering.
+### Day 26 — IAM permissions and error handling
+The IAM scanner records incomplete visibility when account-wide or per-user IAM read calls fail. Per-user failures do not stop the remaining users from being checked. Incomplete scans are emitted as MEDIUM `IAM_SCAN_INCOMPLETE` findings and must not be interpreted as clean results. No IAM permissions are changed by the scanner.
 
-## Release readiness
-
-The project is prepared as a portfolio and learning tool. Before using it against an AWS account, review the scanner scope, grant only the documented read/list permissions, and confirm the account and region are authorized for inspection. Findings are configuration signals for human review, not automatic remediation instructions or a certification of compliance.
-
-## Author
-
-Ramazan Agac · [GitHub](https://github.com/ramznagc)
-
-
-## Day 26 — IAM permissions and error handling
-
-The IAM scanner now records incomplete visibility when account-wide or per-user IAM read calls fail. Per-user failures do not stop the remaining users from being checked. Incomplete scans are emitted as MEDIUM `IAM_SCAN_INCOMPLETE` findings and must not be interpreted as clean results.
-
-The minimum IAM read actions used by the current user checks are `iam:ListUsers`, `iam:ListMFADevices`, `iam:ListAttachedUserPolicies`, `iam:ListUserPolicies`, and `iam:ListAccessKeys`. No IAM permissions are changed by the scanner.
-
-
-## Day 27 — Test coverage and regression cases
-
+### Day 27 — Test coverage and regression cases
 Expanded the automated test suite with regression coverage for finding validation, severity normalization, consolidated report counts, compliance data, JSON output paths, and HTML escaping. Added scanner edge cases for incomplete S3/EBS/RDS data, secure configurations, unknown snapshot visibility, and the seven-day RDS backup-retention boundary.
 
-The new tests use local temporary directories and mocked or in-memory data. They do not require AWS credentials and do not create or modify AWS resources.
+### Day 28 — Guardian orchestration integration tests
+Added mocked integration tests for the full Guardian command-line workflow. The tests exercise scanner orchestration, verify region propagation to regional discovery and IAM scanning, and confirm findings are consolidated into JSON and HTML reports. An empty-inventory scenario verifies report generation with zero findings.
 
-## Day 28 — Guardian orchestration integration tests
-
-Added mocked integration tests for the full Guardian command-line workflow. The tests exercise the scanner orchestration, verify that the selected region is passed to regional discovery and IAM scanning, and confirm that findings from the scanners are consolidated into JSON and HTML reports. An empty-inventory scenario verifies that both report formats are still generated with zero findings.
-
-All AWS discovery boundaries are mocked. The tests use temporary local report paths and do not require AWS credentials or create, modify, or delete AWS resources.
-
-## Day 29 — Docker runtime and packaging
-
-The Docker image now installs only the runtime dependency set from `requirements-runtime.txt`, runs the Guardian as an unprivileged `guardian` user, and starts it through the package entry point (`python -m src.guardian`). The `.dockerignore` file keeps tests, Terraform working files, reports, local environments, AWS credential directories, and common secret/key files out of the build context.
+### Day 29 — Docker runtime and packaging
+The Docker image installs the runtime dependency set from `requirements-runtime.txt`, runs as an unprivileged `guardian` user, and starts through `python -m src.guardian`. The `.dockerignore` file excludes tests, Terraform working files, reports, local environments, AWS credential directories and common secret/key files from the build context.
 
 Build the image from the repository root:
 
@@ -205,85 +190,30 @@ Build the image from the repository root:
 docker build -t aws-infrastructure-guardian:local .
 ```
 
-On Linux or macOS, run a scan using your existing local AWS profile without copying credentials into the image:
+Mount an existing AWS configuration directory read-only and a host reports directory for output. Do not copy credentials into the image. The container performs the same read-only inventory checks as the local CLI; it does not provision or remediate AWS resources.
 
-```bash
-mkdir -p reports
-docker run --rm \
-  --user "$(id -u):$(id -g)" \
-  -e HOME=/home/guardian \
-  -e AWS_PROFILE=default \
-  -e AWS_REGION=eu-central-1 \
-  -v "$HOME/.aws:/home/guardian/.aws:ro" \
-  -v "$PWD/reports:/app/reports" \
-  aws-infrastructure-guardian:local \
-  --region eu-central-1
-```
+### Day 30 — Final validation and v1.0 readiness
+Completed the first 30-day implementation cycle with scanner coverage for IAM, S3, EBS, RDS, EC2, security groups, VPC Flow Logs and subnet public-IP assignment; consolidated reporting; CLI options; mocked regression tests; and a hardened Docker runtime. The project is a v1.0 portfolio milestone, not a claim of production certification. Review stacked pull requests and CI checks, merge changes in dependency order, and run CI on the resulting main branch before creating a release tag.
 
-Replace `default` with the profile you have configured. The AWS configuration directory is mounted read-only and remains on the host; the reports directory is mounted for output. Ensure the host reports directory is writable by the UID/GID passed to Docker. The container performs the same read-only inventory checks as the local CLI; it does not provision or remediate AWS resources.
+### Day 31 — CI-friendly severity threshold
+The CLI accepts optional `--fail-on-severity` (`CRITICAL`, `HIGH`, `MEDIUM` or `LOW`). When any finding meets or exceeds the selected threshold, the scan still writes reports and exits with status `1`; otherwise it exits with status `0`. Severity ranking is `LOW < MEDIUM < HIGH < CRITICAL`.
 
-The Docker build does not include test tooling. Run the full test suite on the host with `python -m pytest`; the CI workflow separately builds the Docker image.
+### Day 32 — CSV security report export
+The Guardian emits a consolidated CSV report at `reports/security_report.csv` by default; override the destination with `--csv-output`. Each row contains `resource_id`, `issue`, `severity` and `description`. The CSV contains findings only and includes a header row for an empty scan.
 
-## Day 30 — Final validation and v1.0 readiness
+### Day 33 — Scan report metadata
+Each consolidated report includes a `scan_metadata` object with a UTC ISO-8601 `generated_at` timestamp, the selected `region` (or `boto3-default` when omitted), and the scanner name. CSV remains a findings-row export from the shared report data.
 
-Completed the first 30-day implementation cycle with scanner coverage for IAM, S3, EBS, RDS, EC2, security groups, VPC Flow Logs and subnet public-IP assignment; consolidated JSON and HTML reporting; CLI region/output options; mocked scanner and orchestration regression tests; and a hardened Docker runtime.
+### Day 34 — Consolidated report schema validation
+Before report artifacts are written, the Guardian validates the consolidated report structure: required top-level fields, finding fields, supported severity values, total and severity counters, and scan metadata including an ISO-8601 timestamp. Invalid or inconsistent report data raises a clear `ValueError` rather than producing malformed artifacts.
 
-The Day 30 review also corrected the Docker packaging regression assertion so it matches the non-root ownership-aware source copy in the Dockerfile. The project is considered a v1.0 portfolio milestone, not a claim of production certification. Review the open pull requests and their CI checks, merge the stacked changes in dependency order, and run the complete CI workflow on the resulting main branch before creating a release tag.
+### Day 35 — Report schema versioning
+Consolidated JSON report data includes `schema_version: "1.0"`. The report validator requires this field and rejects unsupported versions with a clear error, making the report structure explicit for downstream consumers and future compatibility changes. Tests cover accepted version `1.0`, missing version and unsupported version values.
 
-Final verification commands:
+## Release readiness
 
-```bash
-python -m pip install -r requirements.txt
-python -m pytest -v
-docker build -t aws-infrastructure-guardian:local .
-terraform -chdir=terraform init -backend=false
-terraform -chdir=terraform validate
-```
+Before using the scanner against an AWS account, review the scanner scope, grant only the documented read/list permissions, and confirm the account and region are authorized for inspection. Findings are configuration signals for human review, not automatic remediation instructions or a certification of compliance.
 
-These commands validate local tests, image construction and Terraform configuration. Running the scanner against AWS is a separate, explicitly authorized read-only operation; no live AWS scan is required for CI.
+## Author
 
-
-## Day 31 — CI-friendly severity threshold
-
-The CLI accepts optional `--fail-on-severity` (`CRITICAL`, `HIGH`, `MEDIUM`, or `LOW`). When any finding meets or exceeds the selected threshold, the scan still writes both JSON and HTML reports, then exits with status `1`; otherwise it exits with status `0`. Severity ranking is `LOW < MEDIUM < HIGH < CRITICAL`. Without the option, the CLI preserves its normal successful exit status regardless of findings.
-
-Example for a pipeline that should fail on HIGH or CRITICAL findings:
-
-```bash
-python -m src.guardian --region eu-central-1 --fail-on-severity HIGH
-```
-
-This supports CI gating while retaining reports for investigation. The behavior is covered by local unit tests and does not require AWS credentials.
-
-
-## Day 32 — CSV security report export
-
-The Guardian now emits a third consolidated report format: CSV, suitable for spreadsheet review and downstream CI processing. By default it is written to `reports/security_report.csv`; override the destination with `--csv-output`. Each row contains `resource_id`, `issue`, `severity`, and `description`. The CSV contains the findings only (including a header row for an empty scan); JSON and HTML output remain available.
-
-Example:
-
-```bash
-python -m src.guardian --region eu-central-1 \
-  --output reports/security.json \
-  --html-output reports/security.html \
-  --csv-output reports/security.csv
-```
-
-Tests use local temporary files and do not require AWS credentials.
-
-
-## Day 33 — Scan report metadata
-
-Each consolidated report now includes a `scan_metadata` object with a UTC ISO-8601 `generated_at` timestamp, the selected `region` (or `boto3-default` when omitted), and the scanner name. The metadata is included consistently in JSON, HTML, and CSV workflows' shared report data; CSV remains a findings-row export. This helps identify when and where a report was produced when reviewing or archiving scan artifacts.
-
-Mocked Guardian integration tests verify explicit and default region metadata and timestamp parseability. No AWS credentials or live scans are required.
-
-
-## Day 34 — Consolidated report schema validation
-
-Before report artifacts are written, the Guardian validates the consolidated report structure: required top-level fields, finding fields, supported severity values, total and severity counters, and scan metadata including an ISO-8601 timestamp. Invalid or inconsistent report data raises a clear `ValueError` rather than producing malformed JSON, HTML or CSV artifacts. Unit tests cover valid reports and common schema inconsistencies; they use local data and do not require AWS credentials or live scans.
-
-
-## Day 35 — Report schema versioning
-
-Consolidated JSON report data now includes a `schema_version` field (`1.0`). The report validator requires this field and rejects unsupported versions with a clear error, making the report structure explicit for downstream consumers and future compatibility changes. Tests cover accepted version `1.0`, missing version, and unsupported version values. Test cases use local data and do not require AWS credentials or live scans.
+Ramazan Agac · [GitHub](https://github.com/ramznagc)
